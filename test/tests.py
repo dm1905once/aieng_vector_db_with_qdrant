@@ -1,60 +1,24 @@
-import json
-import requests
-from hstest import StageTest, CheckResult, dynamic_test
+from hstest import StageTest, CheckResult, TestedProgram, dynamic_test
 
-def get_collection_response():
-    for host in ['127.0.0.1', 'localhost']:
-        try:
-            response = requests.get(f'http://{host}:6333/collections/arxiv_papers', timeout=3)
-            if response.status_code == 200:
-                return response
-        except requests.ConnectionError:
-            continue
-    return None
+class  QdrantCollectionTest(StageTest):
+    @dynamic_test(time_limit=120_000)
+    def test_output_list(self):
+        program = TestedProgram()
+        output = program.start().strip()
 
-class QdrantCollectionTest(StageTest):
-    @dynamic_test
-    def test_collection_exists(self):
-        response = get_collection_response()
-        if response is None:
-            return CheckResult.wrong("Could not connect to Qdrant on localhost or 127.0.0.1 on port 6333")        
+        expected_list = ['1311.5068', '2005.09048', '1210.6292', '1402.4322', '1404.4655']
+      
 
         try:
-            data = response.json()
-        except json.JSONDecodeError:
-            return CheckResult.wrong("Response is not valid JSON.")
+            actual_list = eval(output)
+        except Exception:
+            return CheckResult.wrong("Could not parse the program output as a list.")
 
-        expected_keys = {'status', 'time', 'result'}
-        if not expected_keys.issubset(data.keys()):
-            return CheckResult.wrong(f"Response JSON does not contain the expected keys: {expected_keys}")
+        if not isinstance(actual_list, list):
+            return CheckResult.wrong("The program output is not a list.")
 
-        if data['status'] != 'ok':
-            return CheckResult.wrong(f"Expected status 'ok', but got '{data['status']}'")
+        if actual_list != expected_list:
+            return CheckResult.wrong(f"The output list does not match the expected list.\nExpected: {expected_list}\nGot: {actual_list}")
 
-        result = data['result']
-        config = result['config']
-        if not isinstance(config, dict):
-            return CheckResult.wrong("'config' is not a dictionary in 'result'")
-
-        params = config.get('params')
-        if not isinstance(params, dict):
-            return CheckResult.wrong("'params' is missing or not a dictionary in 'config'")
-
-        vectors = params.get('vectors')
-        if not isinstance(vectors, dict):
-            return CheckResult.wrong("'vectors' is missing or not a dictionary in 'params'")
-
-        expected_vector_size = 1536
-        expected_distance = 'Cosine'
-
-        if vectors.get('size') != expected_vector_size:
-            return CheckResult.wrong(
-                f"Expected 'vectors.size' to be {expected_vector_size}, but got {vectors.get('size')}")
-        if vectors.get('distance') != expected_distance:
-            return CheckResult.wrong(
-                f"Expected 'vectors.distance' to be '{expected_distance}', but got '{vectors.get('distance')}'")
-
-        if result.get('points_count', 0) == 0:
-            return CheckResult.wrong("The collection 'arxiv_papers' does not contain any vectors.")
-
+        # All checks passed
         return CheckResult.correct()

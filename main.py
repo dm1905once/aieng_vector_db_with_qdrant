@@ -4,10 +4,11 @@ import uuid
 from typing import Any, Generator
 from dotenv import load_dotenv
 from qdrant_client import QdrantClient
-from qdrant_client.models import Distance, VectorParams, PointStruct
+from qdrant_client.http.models import Filter, FieldCondition, MatchValue
+from qdrant_client.models import Distance, VectorParams, PointStruct, ScoredPoint
 
 load_dotenv()
-client = QdrantClient(host="localhost", port=6333)
+client = QdrantClient(host="localhost", port=6333, timeout=60)
 
 COLLECTION_NAME='arxiv_papers'
 
@@ -52,3 +53,35 @@ def load_vectors_to_qdrant(file_path, batch_size=500) -> None:
 # Load collection
 if client.get_collection(COLLECTION_NAME).points_count == 0:
     load_vectors_to_qdrant(os.getenv("PATH_TO_DATASET"), 500)
+
+# Search for paper ID #1311.5068
+record, offset = client.scroll(
+    collection_name=COLLECTION_NAME,
+    scroll_filter=Filter(
+        must=[FieldCondition(key="id", match=MatchValue(value="1311.5068"))]
+    ),
+    limit=1,
+    with_vectors=True,
+    with_payload=True
+)
+
+if len(record) == 0:
+    raise IndexError("The point was not found")
+else:
+    target_embedding = record[0].payload["embedding"]
+
+    points = client.query_points(
+        collection_name=COLLECTION_NAME,
+        query=target_embedding,
+        limit=5,
+        with_payload=True,
+        with_vectors=False
+    ).points
+
+    results = []
+    for point in points:
+        results.append(point.payload["id"])
+
+    print(results)
+
+client.close()
