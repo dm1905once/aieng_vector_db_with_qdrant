@@ -84,15 +84,35 @@ def search_by_paper_id(paper_id: str):
 
 def search_by_natural_language(prompt: str):
     openai = OpenAI(
-        api_key=os.getenv("PATH_TO_DATASET")
+        api_key=os.getenv("OPENAI_API_KEY"),
+        base_url=os.getenv("BASE_URL")
     )
 
     response = openai.embeddings.create(
-        input="Your text string goes here",
-        model="text-embedding-3-small"
+        input=prompt.replace("\n", ""),
+        model="text-embedding-ada-002"
     )
 
-    print(response.data[0].embedding)
+    target_embedding = response.data[0].embedding
+    points = client.query_points(
+        collection_name=COLLECTION_NAME,
+        query=target_embedding,
+        limit=5,
+        with_payload=True,
+        with_vectors=False
+    ).points
+
+    results = []
+    for point in points:
+        results.append(point.payload["id"])
+
+    print(results)
+
+
+
+
+
+
 
 #Phase 1
 if client.get_collection(COLLECTION_NAME).points_count == 0:
@@ -103,4 +123,6 @@ if client.get_collection(COLLECTION_NAME).points_count == 0:
 
 #Phase 3
 search_by_natural_language("the attention mechanism in deep learning")
+
+
 client.close()
