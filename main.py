@@ -1,11 +1,12 @@
 import os
 import json
 import uuid
+import re
 from typing import Any, Generator
 from dotenv import load_dotenv
 from openai import OpenAI
 from qdrant_client import QdrantClient
-from qdrant_client.http.models import Filter, FieldCondition, MatchValue
+from qdrant_client.http.models import Filter, FieldCondition, MatchValue, MatchText
 from qdrant_client.models import Distance, VectorParams, PointStruct, ScoredPoint
 
 load_dotenv()
@@ -110,6 +111,49 @@ def search_by_natural_language(prompt: str):
 
 
 
+def extract_author_name(prompt: str) -> str|None:
+    author_name = re.search(r"(?<=by\s)+([A-Za-z\s\-]+)", prompt)
+    if author_name:
+        return author_name.group()
+    else:
+        return None
+
+
+def search_by_natural_language_filter_by_author(prompt):
+    openai = OpenAI(
+        api_key=os.getenv("OPENAI_API_KEY"),
+        base_url=os.getenv("BASE_URL")
+    )
+    response = openai.embeddings.create(
+        input=prompt.replace("\n", ""),
+        model="text-embedding-ada-002"
+    )
+    target_embedding = response.data[0].embedding
+
+    author_name = extract_author_name(prompt)
+    filter = None
+    if author_name:
+        filter=Filter(
+            must=[
+                FieldCondition(key="authors", match=MatchText(text=author_name))
+            ]
+        )
+
+    points = client.query_points(
+        collection_name=COLLECTION_NAME,
+        query=target_embedding,
+        query_filter=filter,
+        limit=3,
+        with_payload=True,
+        with_vectors=False
+    ).points
+
+    results = []
+    for point in points:
+        results.append(point.payload["id"])
+
+    print(results)
+
 
 
 
@@ -122,7 +166,9 @@ if client.get_collection(COLLECTION_NAME).points_count == 0:
 # search_by_paper_id("1311.5068")
 
 #Phase 3
-search_by_natural_language("the attention mechanism in deep learning")
+#search_by_natural_language("the attention mechanism in deep learning")
 
+#Phase 4
+search_by_natural_language_filter_by_author("Mentions of point clouds by Tian-Xing Xu")
 
 client.close()

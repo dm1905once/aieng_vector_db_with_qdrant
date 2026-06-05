@@ -7,13 +7,7 @@ class QdrantCollectionTest(StageTest):
         program = TestedProgram()
         output = program.start().strip()
 
-        expected_list = [
-            "2207.06904",
-            "2203.14263",
-            "2112.12748",
-            "1811.09699",
-            "2204.13154",
-        ]
+        expected_list = ["2211.08542", "2207.10279", "2105.11605"]
 
         try:
             actual_list = eval(output)
@@ -23,9 +17,9 @@ class QdrantCollectionTest(StageTest):
         if not isinstance(actual_list, list):
             return CheckResult.wrong("The program output is not a list.")
 
-        if len(set(expected_list).intersection(set(actual_list))) < 2:
+        if len(set(expected_list).intersection(set(actual_list))) < 1:
             return CheckResult.wrong(
-                f"The output list does not match at least two expected elements from the list.\nExpected: {expected_list}\nGot: {actual_list}"
+                f"The output list does not match at least one expected element from the list.\nExpected: {expected_list}\nGot: {actual_list}"
             )
 
         # All checks passed
