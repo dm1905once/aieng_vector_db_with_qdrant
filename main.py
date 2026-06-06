@@ -3,14 +3,19 @@ import json
 import uuid
 import re
 from typing import Any, Generator
+
+from PIL.ImageChops import offset
 from dotenv import load_dotenv
+from fastapi import FastAPI
 from openai import OpenAI
 from qdrant_client import QdrantClient
 from qdrant_client.http.models import Filter, FieldCondition, MatchValue, MatchText
-from qdrant_client.models import Distance, VectorParams, PointStruct, ScoredPoint
+from qdrant_client.models import Distance, VectorParams, PointStruct
+from models import SearchResponse, SearchRequest, SearchResult
 
 load_dotenv()
-client = QdrantClient(host="localhost", port=6333, timeout=60)
+app = FastAPI()
+client = QdrantClient(host="localhost", port=6333, timeout=120)
 
 COLLECTION_NAME='arxiv_papers'
 
@@ -156,6 +161,41 @@ def search_by_natural_language_filter_by_author(prompt):
 
 
 
+def search_via_api(prompt: str, top_results: int | None) -> SearchResponse:
+    openai = OpenAI(
+        api_key=os.getenv("OPENAI_API_KEY"),
+        base_url=os.getenv("BASE_URL")
+    )
+    response = openai.embeddings.create(
+        input=prompt.replace("\n", ""),
+        model="text-embedding-ada-002"
+    )
+    target_embedding = response.data[0].embedding
+
+    author_name = extract_author_name(prompt)
+    filter = None
+    if author_name:
+        filter=Filter(
+            must=[
+                FieldCondition(key="authors", match=MatchText(text=author_name))
+            ]
+        )
+
+    points = client.query_points(
+        collection_name=COLLECTION_NAME,
+        query=target_embedding,
+        query_filter=filter,
+        limit=top_results,
+        with_payload=True,
+        with_vectors=False
+    ).points
+
+    results = []
+    for point in points:
+        search_result = SearchResult(id=point.payload["id"], payload=point.payload, score=point.score)
+        results.append(search_result)
+
+    return SearchResponse(results=results)
 
 
 #Phase 1
@@ -169,6 +209,9 @@ if client.get_collection(COLLECTION_NAME).points_count == 0:
 #search_by_natural_language("the attention mechanism in deep learning")
 
 #Phase 4
-search_by_natural_language_filter_by_author("Mentions of point clouds by Tian-Xing Xu")
+#search_by_natural_language_filter_by_author("Mentions of point clouds by Tian-Xing Xu")
 
-client.close()
+#Phase 5
+@app.post("/search", response_model=SearchResponse)
+def search(request: SearchRequest):
+    return search_via_api(request.query, request.top_n)
